@@ -89,6 +89,7 @@ fn apply_shell_patch(
     let next = SystemManager::update_shell_settings(patch);
     let theme_now = next.theme.clone();
     crate::ui::theme::set_oled_dark(next.oled_dark);
+    crate::ui::theme::transparent::sync_from_settings(&next);
     crate::ui::theme::set_ui_font_pref(&next.font_family);
     crate::ui::theme::set_primary_color(&next.primary_color);
     store.update(cx, |s, cx| {
@@ -2381,6 +2382,13 @@ impl SettingsModalView {
                         },
                     ),
                 ],
+            ))
+            // 2b. Nền kính trong suốt (kết hợp blur compositor)
+            .children(crate::ui::theme::transparent::settings_rows(
+                self.store.clone(),
+                lang,
+                cfg,
+                pal,
             ))
             // 3. Hình nền chung: 1 hàng chọn nhanh (Mặc định gạch chéo + 5 mẫu SVG) + nút Chi tiết
             .child({

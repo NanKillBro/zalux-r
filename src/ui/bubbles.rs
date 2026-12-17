@@ -1623,7 +1623,8 @@ pub fn render_message_row(
     cx: &mut App,
 ) -> AnyElement {
     let lang = store.read(cx).lang();
-    let wallpaper = super::wallpaper::visible(store.read(cx));
+    let wallpaper = super::wallpaper::visible(store.read(cx))
+        || crate::ui::theme::transparent::is_enabled();
     match row {
         Row::Day { ts } => {
             let label = fmt_day_sep(*ts, lang);
@@ -3431,7 +3432,15 @@ fn render_recalled_bubble(
         .gap(px(6.0))
         .text_size(px((font_px - 1.0).max(12.0)))
         .italic()
-        .text_color(if super::wallpaper::visible(store.read(cx)) { pal.text2 } else { pal.muted })
+        .text_color(
+            if super::wallpaper::visible(store.read(cx))
+                || crate::ui::theme::transparent::is_enabled()
+            {
+                pal.text2
+            } else {
+                pal.muted
+            },
+        )
         .child(icon(IconKind::Refresh, 12.5, pal.faint))
         .child(t(lang, "Tin nhắn đã được thu hồi", "Message recalled"));
 
@@ -6701,9 +6710,13 @@ fn render_system_note(
         .justify_center()
         .text_size(px(12.0))
         .text_color(pal.muted)
-        .when(super::wallpaper::visible(store.read(cx)), |d| {
-            d.bg(pal.surface).text_color(pal.text2)
-        });
+        .when(
+            super::wallpaper::visible(store.read(cx))
+                || crate::ui::theme::transparent::is_enabled(),
+            |d| {
+                d.bg(pal.surface).text_color(pal.text2)
+            },
+        );
 
     if !pill_avatars.is_empty() {
         let mut av_strip = div().flex().items_center().mr(px(6.0));

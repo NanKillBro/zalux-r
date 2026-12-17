@@ -1144,7 +1144,9 @@ impl ChatPaneView {
             .flex_1()
             .min_w(px(0.0))
             .h_full()
-            .bg(pal.chat_bg)
+            .when(!crate::ui::theme::transparent::is_enabled(), |d| {
+                d.bg(pal.chat_bg)
+            })
             .flex()
             .flex_col()
             .drag_over::<ExternalPaths>(move |style, _, _, _| {

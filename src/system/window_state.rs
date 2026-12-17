@@ -177,6 +177,10 @@ pub struct ShellSettings {
     pub sidebar_collapsed: bool,
     /// Ghim hàng "Tin nhắn từ người lạ" ngay dưới các hội thoại ghim thường (#97).
     pub strangers_pinned: bool,
+    /// Bật giao diện kính mờ trong suốt (kết hợp blur của compositor như Hyprland).
+    pub transparent_theme: bool,
+    /// Độ đậm lớp kính trong suốt (%, 20..=95, mặc định 55).
+    pub transparent_opacity: i16,
 }
 
 /// Trạng thái định dạng văn bản giàu `Aa` được lưu bền vững trong `shell-settings.json`.
@@ -245,6 +249,8 @@ impl Default for ShellSettings {
             sidebar_droplet_y_ratio: 0.46,
             sidebar_collapsed: false,
             strangers_pinned: false,
+            transparent_theme: true,
+            transparent_opacity: crate::ui::theme::transparent::DEFAULT_OPACITY,
         }
     }
 }
@@ -298,6 +304,7 @@ impl ShellSettings {
                 | "account_display_seen"
                 | "sidebar_collapsed"
                 | "sidebar_bubble_timer_bar"
+                | "transparent_theme"
                 | PIN_STRANGERS => {
                     let Some(b) = v.as_bool() else { continue };
                     match k.as_str() {
@@ -319,8 +326,18 @@ impl ShellSettings {
                         "account_display_seen" => out.account_display_seen = b,
                         "sidebar_collapsed" => out.sidebar_collapsed = b,
                         "sidebar_bubble_timer_bar" => out.sidebar_bubble_timer_bar = b,
+                        "transparent_theme" => out.transparent_theme = b,
                         PIN_STRANGERS => out.strangers_pinned = b,
                         _ => out.quick_reply_enabled = b,
+                    }
+                }
+                "transparent_opacity" => {
+                    if let Some(pct) = v.as_i64().and_then(|n| i16::try_from(n).ok()) {
+                        let min = crate::ui::theme::transparent::MIN_OPACITY;
+                        let max = crate::ui::theme::transparent::MAX_OPACITY;
+                        if (min..=max).contains(&pct) {
+                            out.transparent_opacity = pct;
+                        }
                     }
                 }
                 "theme" => {
@@ -1193,11 +1210,13 @@ mod tests {
             sidebar_droplet_y_ratio: 0.46,
             sidebar_collapsed: true,
             strangers_pinned: true,
+            transparent_theme: true,
+            transparent_opacity: 55,
         };
         let json = serde_json::to_string(&s).unwrap();
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         let obj = v.as_object().unwrap();
-        assert_eq!(obj.len(), 39);
+        assert_eq!(obj.len(), 41);
         assert_eq!(v[PIN_STRANGERS], true);
         assert_eq!(v["oled_dark"], false);
         assert_eq!(v["sidebar_bubble_timer_bar"], false);

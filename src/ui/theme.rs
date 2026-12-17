@@ -4,9 +4,10 @@
 //! cùng với đồng bộ `gpui_component::ThemeMode`.
 
 pub(crate) mod custom_font;
+pub mod transparent;
 
 use std::borrow::Cow;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU32, Ordering};
 
 use gpui::{App, FontFallbacks, Hsla, Window, WindowAppearance};
 use gpui_component::{Theme, ThemeMode};
@@ -37,6 +38,7 @@ static ACTIVE_FONT_PREF: AtomicU8 = AtomicU8::new(0);
 const DEFAULT_PRIMARY_SENTINEL: u32 = 0xFF00_0000;
 static ACTIVE_PRIMARY_RGB: AtomicU32 = AtomicU32::new(DEFAULT_PRIMARY_SENTINEL);
 static SYNCED_PRIMARY_RGB: AtomicU32 = AtomicU32::new(u32::MAX);
+static SYNCED_TRANSPARENT_TAG: AtomicU16 = AtomicU16::new(u16::MAX);
 
 /// Bộ màu chủ đạo (Primary) dựng sẵn cho Thiết lập -> Giao diện & hiển thị.
 pub const PRIMARY_PRESETS: &[(&str, &str, &str)] = &[
@@ -479,9 +481,9 @@ fn oled_palette() -> Palette {
 /// Chỉ nội suy nền của hộp Thiết lập trong lúc xoay biểu tượng OLED.
 pub(super) fn transition_oled_surfaces(mut pal: Palette, level: f32) -> Palette {
     let (slate, oled) = if pal.is_oled {
-        (dark_palette(), pal)
+        (transparent::apply(dark_palette()), pal)
     } else {
-        (pal, oled_palette())
+        (pal, transparent::apply(oled_palette()))
     };
     let mix = |from: Hsla, to: Hsla| {
         from.alpha(1.0)
@@ -585,13 +587,14 @@ pub fn light_palette() -> Palette {
 
 /// Trả về bảng màu ứng với `shell_settings.theme` (`"light"` | `"dark"` | `"system"`).
 pub fn palette(theme: &str) -> Palette {
-    if is_light_theme(theme) {
+    let base = if is_light_theme(theme) {
         light_palette()
     } else if OLED_DARK.load(Ordering::Relaxed) {
         oled_palette()
     } else {
         dark_palette()
-    }
+    };
+    transparent::apply(base)
 }
 
 /// Đồng bộ chế độ sáng/tối của `gpui_component::Theme` khớp với `shell_settings.theme`.
@@ -601,6 +604,7 @@ pub fn palette(theme: &str) -> Palette {
 pub fn sync_gpui_component_theme(theme: &str, window: Option<&mut Window>, cx: &mut App) {
     if let Some(win) = window.as_deref() {
         sync_window_appearance(win.appearance());
+        win.set_background_appearance(transparent::window_background());
     }
     let light = is_light_theme(theme);
     let target = if light {
@@ -618,10 +622,12 @@ pub fn sync_gpui_component_theme(theme: &str, window: Option<&mut Window>, cx: &
     }
     let active_font = current_ui_font_family();
     let active_primary = ACTIVE_PRIMARY_RGB.load(Ordering::Relaxed);
+    let active_transparent = transparent::state_tag();
     if cx.has_global::<Theme>()
         && (mode_changed
             || SYNCED_THEME_STATE.load(Ordering::Relaxed) != target_tag
             || SYNCED_PRIMARY_RGB.load(Ordering::Relaxed) != active_primary
+            || SYNCED_TRANSPARENT_TAG.load(Ordering::Relaxed) != active_transparent
             || Theme::global(cx).font_family != active_font
             || Theme::global(cx).font_size != super::zoom::px(16.0))
     {
@@ -634,6 +640,7 @@ pub fn sync_gpui_component_theme(theme: &str, window: Option<&mut Window>, cx: &
         });
         SYNCED_THEME_STATE.store(target_tag, Ordering::Relaxed);
         SYNCED_PRIMARY_RGB.store(active_primary, Ordering::Relaxed);
+        SYNCED_TRANSPARENT_TAG.store(active_transparent, Ordering::Relaxed);
     }
 }
 
@@ -663,6 +670,11 @@ fn text_selection_color(pal: &Palette) -> Hsla {
 }
 
 fn apply_component_palette(th: &mut Theme, pal: Palette) {
+    th.tokens.background = if transparent::is_enabled() {
+        gpui::transparent_black().into()
+    } else {
+        pal.bg.into()
+    };
     let c = &mut th.colors;
     c.background = pal.bg;
     c.foreground = pal.text;

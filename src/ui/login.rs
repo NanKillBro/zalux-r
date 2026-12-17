@@ -436,7 +436,9 @@ pub fn render_login(store: &Entity<AppStore>, _window: &mut Window, cx: &mut App
         .id("login-screen")
         .size_full()
         .overflow_y_scroll()
-        .bg(pal.bg)
+        .when(!crate::ui::theme::transparent::is_enabled(), |d| {
+            d.bg(pal.bg)
+        })
         .flex()
         .flex_col()
         .items_center()
