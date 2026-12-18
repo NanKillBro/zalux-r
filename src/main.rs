@@ -35,6 +35,7 @@ gpui::actions!(
     zalux,
     [
         AppQuit,
+        QuitNow,
         OpenSettings,
         CloseActiveWindow,
         MinimizeActiveWindow,
@@ -189,15 +190,18 @@ fn sync_lightbox_window(
         (s.handle.is_some(), s.opening)
     };
     if open {
+        if has || opening {
+            return;
+        }
+        // Đánh dấu đang mở trước khi chạm vào store: notify bên dưới có thể gọi lại
+        // đồng bộ hàm này, khi đó cổng `opening` ở trên đã chặn mở trùng.
+        slot.borrow_mut().opening = true;
         // Cửa sổ chính không được vẽ overlay lightbox dù chỉ 1 khung: bật cờ ngay lập tức.
         if !store.read(cx).lightbox_in_window {
             store.update(cx, |s, cx| {
                 s.lightbox_in_window = true;
                 cx.notify();
             });
-        }
-        if has || opening {
-            return;
         }
         let saved = api::lightbox_window_bounds()
             .filter(|&(_, _, w, h, _)| w >= 960.0 && h >= 640.0);
@@ -254,7 +258,6 @@ fn sync_lightbox_window(
             window_min_size: Some(ui::zoom::unscaled_window_size(960.0, 640.0)),
             ..Default::default()
         };
-        slot.borrow_mut().opening = true;
         let store_entity = store.clone();
         let slot_open = slot.clone();
         let open_task = cx.open_window(opts, move |window, cx| {
@@ -745,7 +748,7 @@ fn main() {
                 Menu::new("Zalux").items([
                     MenuItem::action("Settings…", OpenSettings),
                     MenuItem::separator(),
-                    MenuItem::action("Quit Zalux", AppQuit),
+                    MenuItem::action("Quit Zalux", QuitNow),
                 ]),
                 Menu::new("Edit").items([
                     MenuItem::os_action("Undo", gpui_component::input::Undo, OsAction::Undo),
@@ -782,6 +785,12 @@ fn main() {
                             cx,
                         );
                     }
+                });
+            });
+            let store_quit_now = store.clone();
+            cx.on_action(move |_: &QuitNow, cx| {
+                store_quit_now.update(cx, |_, cx| {
+                    cx.emit(app::AppEvent::QuitApp);
                 });
             });
             let store_settings = store.clone();
