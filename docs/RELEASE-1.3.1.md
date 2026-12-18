@@ -1,49 +1,8 @@
-# Kịch bản phát hành Zalux 1.3.1
+# Phát hành Zalux 1.3.1
 
-Tài liệu này là bản nháp để duyệt trước khi phát hành. Chưa có bước nào trong tài liệu này được tự động thực hiện.
+Trạng thái: đã nâng phiên bản lên 1.3.1 và đã đẩy nhãn phiên bản `v1.3.1` tại dòng mã `0a589db`. Hệ thống đang tự động build cho cả ba hệ điều hành để tạo trang phát hành.
 
-## Bản 1.3.1 có gì mới cho người dùng
-
-* Xem ảnh và video ở cửa sổ riêng, phóng to thu nhỏ và kéo ảnh thoải mái. Cửa sổ nhớ vị trí và kích thước lần mở trước.
-* Khi đang xem ảnh, trả lời ngay trong cửa sổ đó. Các tin đã trả lời ảnh sẽ tự hiện thêm vào khi có người gửi mới.
-* Gửi sticker và emoji ngay trong khung trả lời, gửi xong chọn tiếp được ngay.
-* Tin nhắn của mình hiện đúng giờ của người nhận, kể cả khi đồng hồ trên máy tính bị lệch.
-* Gửi file âm thanh đính kèm được bình thường. Khi file quá lớn, thông báo ghi rõ dung lượng file và giới hạn cho phép.
-* Ghim được nhóm Tin nhắn từ người lạ lên đầu danh sách. Tên gợi nhớ đồng bộ ở mọi nơi và khi tag sẽ dùng tên gợi nhớ.
-* Tag tên trong nhóm có thông báo cho người được tag, kể cả khi tên nằm trong chú thích của ảnh.
-* Bong bóng tin nhắn ôm sát chữ, hết khoảng trống thừa bên phải không đều nhau.
-* Trên máy Mac: thông báo hiện đúng, bấm vào thông báo mở đúng hội thoại, có đủ phím tắt cửa sổ như các ứng dụng Mac khác.
-* Trên Windows và Linux: thêm phím tắt toàn màn hình và thoát ứng dụng có hỏi xác nhận bằng cách bấm hai lần.
-* Ứng dụng tự đi theo cách vào mạng của máy tính (proxy của hệ điều hành hoặc biến môi trường) nếu mạng bắt buộc phải đi qua proxy, giúp đăng nhập được ở những mạng trước đây hay bị treo.
-
-## Chưa có trong bản này
-
-* Đọc nội dung tin nhắn mã hoá đầu cuối vẫn đang chờ kiểm chứng với tài khoản thật. Bản này mới có phần nhận diện và gom gọn các tin mã hoá đó.
-* Gói sticker tự tạo vẫn chưa làm.
-* Nâng giới hạn gửi file lớn hơn 100 MB vẫn đang xem xét theo giới hạn phía máy chủ, chưa hứa hẹn trong bản này.
-
-## Việc cần làm trước khi phát hành
-
-1. Số phiên bản đã được nâng lên 1.3.1 trong tệp cấu hình chính của dự án.
-2. Chạy đủ các kiểm tra tự động: kiểm tra biên dịch, chạy toàn bộ bài kiểm tra, kiểm tra độ sạch của thường lệ lập trình. Tất cả phải xanh.
-3. Kiểm tra bằng tay trên máy thật ba hệ điều hành:
-   * Đăng nhập bằng mã QR trên một tài khoản mới.
-   * Gửi và nhận tin nhắn chữ, ảnh, file âm thanh và sticker.
-   * Mở ảnh ở cửa sổ riêng, trả lời nhanh, xem phản hồi liên quan tự thêm tin mới.
-   * Gọi thoại và gọi video một đối một, xoay màn hình giữa cuộc gọi.
-   * Cập nhật thử từ bản 1.3.0 lên bản mới này bằng cơ chế tự cập nhật trong ứng dụng.
-4. Đọc lại ghi chú phát hành bên dưới cho dễ hiểu, không dùng từ chuyên môn khó hiểu.
-
-## Cách phát hành
-
-1. Đẩy nhánh chính lên máy chủ và chờ kiểm tra tự động xanh hết.
-2. Tạo nhãn phiên bản `v1.3.1` tại đúng dòng mã sẽ phát hành rồi đẩy nhãn lên.
-3. Hệ thống tự build cho cả ba hệ điều hành, ký gói cập nhật, tạo trang phát hành kèm các file tải xuống và tệp thông tin cập nhật để các bản cũ tự nhận ra bản mới.
-4. Mở trang phát hành, kiểm tra đủ các file tải xuống quen thuộc của các bản trước: bản cài cho Windows, bản zip cho Windows không cần cài, bản cho máy Mac dùng chip mới và chip cũ, các bản cho Linux, kèm tệp tổng hợp chữ ký và mã kiểm tra của từng file.
-5. Công khai trang phát hành.
-6. Mở một bản 1.3.0 cũ và xác nhận ứng dụng tự báo có bản cập nhật 1.3.1, tải về và khởi động lại thành công.
-
-## Ghi chú phát hành dự kiến
+## Nội dung phát hành
 
 Zalux v1.3.1
 
@@ -53,7 +12,7 @@ Bản cập nhật tập trung vào việc xem và trả lời ảnh ngay trong 
 
 - **Cửa sổ xem ảnh riêng (#170):** ảnh và video mở ở cửa sổ riêng, nhớ vị trí và kích thước lần mở trước. Dưới ảnh hiện người gửi, giờ gửi và chú thích của tin nhắn gốc.
 - **Trả lời ngay khi đang xem ảnh (#170):** bấm Bình luận để hiện khung trả lời giống khung chat chính, có trích dẫn, gửi sticker và emoji ngay trong khung, gửi xong chọn tiếp được ngay.
-- **Phản hồi liên quan cập nhật theo thời gian thực (#170):** các tin đã trả lời ảnh (kể cả trả lời lồng nhau) hiện trong panel bên phải, có tin mới là tự thêm vào mà không cần đóng mở lại ảnh. Bấm vào từng tin sẽ mở khung trả lời đúng tin đó.
+- **Phản hồi liên quan cập nhật theo thời gian thực (#170):** các tin đã trả lời ảnh, kể cả trả lời lồng nhau, hiện trong panel bên phải, có tin mới là tự thêm vào mà không cần đóng mở lại ảnh. Bấm vào từng tin sẽ mở khung trả lời đúng tin đó.
 - **Xem video lớn hơn (#170):** thanh điều khiển video nằm sát dải ảnh nhỏ bên dưới nên khung video to hơn. Cuộn chuột, bấm đúp và kéo để phóng to, thu nhỏ và di chuyển khung hình như với ảnh.
 - **Ghim nhóm Tin nhắn từ người lạ (#97):** nhóm này ghim được lên đầu danh sách hội thoại giống các hội thoại thường.
 - **Tham gia nhóm từ link mời ngay trong ứng dụng (#122):** bấm link mời nhóm sẽ hiện xem trước thông tin nhóm và tham gia ngay, thay vì mở trình duyệt.
@@ -80,8 +39,15 @@ Bản cập nhật tập trung vào việc xem và trả lời ảnh ngay trong 
 
 **Full Changelog**: https://github.com/todo-laterx/zalux-r/compare/v1.3.0...v1.3.1
 
+## Việc còn lại để công khai trang phát hành
+
+1. Chờ hệ thống build xong cho cả ba hệ điều hành và tạo trang phát hành kèm các file tải xuống.
+2. Thay phần ghi chú tự sinh bằng nội dung phát hành ở trên.
+3. Kiểm tra trang phát hành đủ các file tải xuống quen thuộc: bản cài cho Windows, bản zip cho Windows không cần cài, bản cho máy Mac dùng chip mới và chip cũ, các bản cho Linux, kèm tệp thông tin cập nhật và tệp tổng hợp chữ ký kiểm tra của từng file.
+4. Mở một bản 1.3.0 cũ và xác nhận ứng dụng tự báo có bản cập nhật 1.3.1, tải về và khởi động lại thành công.
+5. Công khai trang phát hành nếu hệ thống đang để ở trạng thái bản nháp.
+
 ## Sau khi phát hành
 
-1. Comment vào các vấn đề đã sửa để mời người báo lỗi kiểm tra lại trên bản 1.3.1.
-2. Theo dõi lỗi mới phát sinh trong vài ngày đầu. Nếu có lỗi nặng, phát hành bản vá nhỏ 1.3.2 thay vì sửa lại bản 1.3.1 đã phát hành.
-3. Các vấn đề còn mở như đọc tin mã hoá đầu cuối, gói sticker riêng và giới hạn file lớn tiếp tục xử lý ở các đợt sau.
+1. Theo dõi lỗi mới phát sinh trong vài ngày đầu. Nếu có lỗi nặng, phát hành bản vá nhỏ 1.3.2 thay vì sửa lại bản 1.3.1 đã phát hành.
+2. Các vấn đề đã sửa đã được comment mời người báo lỗi kiểm tra lại trên bản 1.3.1. Hồi đáp của người dùng được theo dõi tại từng vấn đề tương ứng.
