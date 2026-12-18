@@ -7176,7 +7176,7 @@ fn render_rtf_document(
             };
             let marker_w = marker_el.as_ref().map(|(_, w)| *w).unwrap_or(0.0);
             let avail_w = (line_max_w - marker_w).max(60.0);
-            let fit_w = estimate_plain_line_px(&plain_acc, first_fsz, avail_w);
+            let fit_w = estimate_plain_line_px(&plain_acc, first_fsz, avail_w, cx);
             let line_h = px((first_fsz * 1.38).round());
             let tv_id = ElementId::Name(SharedString::from(format!(
                 "rtf-tv-{seed:x}-{line_idx}"
@@ -7486,10 +7486,10 @@ fn estimate_text_em_units(s: &str) -> f32 {
     units
 }
 
-fn estimate_plain_line_px(line: &str, font_px: f32, max_inner_w: f32) -> f32 {
-    let units = estimate_text_em_units(line);
-    let cap = max_inner_w.clamp(120.0, 514.0);
-    (units * font_px + 20.0).clamp(44.0, cap)
+fn estimate_plain_line_px(line: &str, font_px: f32, max_inner_w: f32, cx: &App) -> f32 {
+    // Đo bằng GPUI text system như đường plain/mention (thay bảng ước lượng cũ +20px):
+    // bảng em-unit ước lượng quá rộng với chữ hẹp/dấu thanh gây khoảng trống thừa bên phải.
+    measure_plain_line_px(line, font_px, max_inner_w, false, cx)
 }
 
 thread_local! {
