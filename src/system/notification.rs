@@ -558,7 +558,12 @@ fn notification_identifier(thread_id: &str, dbus_id: u32) -> String {
 fn thread_id_from_identifier(identifier: &str) -> Option<&str> {
     let rest = identifier.strip_prefix(NOTIFICATION_ID_PREFIX)?;
     let (thread_id, _) = rest.rsplit_once(NOTIFICATION_ID_SEPARATOR)?;
-    (!thread_id.is_empty()).then_some(thread_id)
+    // Identifier cuộc gọi đến (`zalux:call:{call_id}`) không chứa thread_id:
+    // bấm vào banner cuộc gọi không mở hội thoại nào.
+    if thread_id.is_empty() || thread_id == "call" {
+        return None;
+    }
+    Some(thread_id)
 }
 
 #[cfg(target_os = "macos")]
@@ -633,6 +638,8 @@ mod macos_delegate {
             let delegate = NotificationDelegate::new();
             UNUserNotificationCenter::currentNotificationCenter()
                 .setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+            // Delegate được center giữ dạng weak reference nên phải cố ý giữ sống
+            // vĩnh viễn (leak một đối tượng nhỏ) để callback còn hoạt động.
             std::mem::forget(delegate);
         });
     }
@@ -1287,5 +1294,7 @@ mod notification_identifier_tests {
         assert_eq!(thread_id_from_identifier("other:123:4"), None);
         assert_eq!(thread_id_from_identifier("zalux:"), None);
         assert_eq!(thread_id_from_identifier("zalux::5"), None);
+        // Identifier cuộc gọi đến không được hiểu thành thread_id "call".
+        assert_eq!(thread_id_from_identifier("zalux:call:123"), None);
     }
 }
