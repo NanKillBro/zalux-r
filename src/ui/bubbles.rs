@@ -7189,7 +7189,7 @@ fn render_rtf_document(
             };
             let marker_w = marker_el.as_ref().map(|(_, w)| *w).unwrap_or(0.0);
             let avail_w = (line_max_w - marker_w).max(60.0);
-            let fit_w = estimate_plain_line_px(&plain_acc, first_fsz, avail_w);
+            let fit_w = estimate_plain_line_px(&plain_acc, first_fsz, avail_w, cx);
             let line_h = px((first_fsz * 1.38).round());
             let tv_id = ElementId::Name(SharedString::from(format!(
                 "rtf-tv-{seed:x}-{line_idx}"
@@ -7282,7 +7282,8 @@ fn render_rtf_document(
                 let mut html = String::with_capacity(run.text.len() + 16);
                 let mut codes = Codes::new(store, cx);
                 append_rtf_run_html(&mut html, run, &mut codes);
-                let fit_w = estimate_inline_run_px(&run.text, fsz, line_max_w);
+                let fit_w = (measure_text_px(&run.text, fsz, run.bold, cx) + 3.0)
+                    .clamp(4.0, line_max_w.max(6.0));
                 let line_h = px((fsz * 1.38).round());
                 let tv_id = ElementId::Name(SharedString::from(format!(
                     "rtf-run-tv-{seed:x}-{line_idx}-{ri}"
@@ -7499,10 +7500,45 @@ fn estimate_text_em_units(s: &str) -> f32 {
     units
 }
 
-fn estimate_plain_line_px(line: &str, font_px: f32, max_inner_w: f32) -> f32 {
-    let units = estimate_text_em_units(line);
-    let cap = max_inner_w.clamp(120.0, 514.0);
-    (units * font_px + 20.0).clamp(44.0, cap)
+fn estimate_plain_line_px(line: &str, font_px: f32, max_inner_w: f32, cx: &App) -> f32 {
+    // Đo bằng GPUI text system như đường plain/mention (thay bảng ước lượng cũ +20px):
+    // bảng em-unit ước lượng quá rộng với chữ hẹp/dấu thanh gây khoảng trống thừa bên phải.
+    measure_plain_line_px(line, font_px, max_inner_w, false, cx)
+}
+
+thread_local! {
+    /// (char, family, bold, size) -> bề rộng ở DESIGN px (đã chia zoom); cache theo ký tự phân biệt.
+    static CHAR_W: std::cell::RefCell<std::collections::HashMap<(char, gpui::SharedString, bool, u32), f32>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Đo độ rộng một đoạn chữ bằng GPUI text layout theo từng ký tự (có cache),
+/// trả về DESIGN px. `layout_width` trả px đã nhân zoom nên phải đổi ngược bằng
+/// `logical()` — trước đây thiếu bước này khiến bubble bị đo thiếu/thừa theo
+/// mức zoom, làm padding hai bên bong bóng không đều.
+fn measure_text_px(text: &str, font_px: f32, bold: bool, cx: &App) -> f32 {
+    let family = crate::ui::theme::current_ui_font_family();
+    let ts = cx.text_system();
+    let mut font = gpui::font(family.clone());
+    if bold {
+        font = font.bold();
+    }
+    let font_id = ts.resolve_font(&font);
+    let size = px(font_px);
+    CHAR_W.with(|m| {
+        let mut m = m.borrow_mut();
+        text.chars()
+            .map(|ch| {
+                *m.entry((ch, family.clone(), bold, font_px.to_bits()))
+                    .or_insert_with(|| logical(ts.layout_width(font_id, size, ch)))
+            })
+            .sum()
+    })
+}
+
+fn measure_plain_line_px(line: &str, font_px: f32, max_inner_w: f32, bold: bool, cx: &App) -> f32 {
+    let w = measure_text_px(line, font_px, bold, cx);
+    (w + 2.0).clamp(44.0, max_inner_w.clamp(120.0, 514.0))
 }
 
 /// Ước lượng độ rộng sát chữ cho từng inline run (không cộng đệm +20px hay ép sàn 44px
@@ -7534,7 +7570,7 @@ fn render_selectable_plain_line(
     } else {
         codes.bind(view, store, None, cx)
     };
-    let fit_w = estimate_plain_line_px(line, font_px, max_inner_w);
+    let fit_w = measure_plain_line_px(line, font_px, max_inner_w, false, cx);
     div()
         .w(px(fit_w))
         .max_w_full()
@@ -7876,7 +7912,7 @@ fn render_mention_rich_text(
             .collect();
         let fit_w = display_text
             .split('\n')
-            .map(|line| estimate_plain_line_px(line, font_px, max_inner_w))
+            .map(|line| measure_plain_line_px(line, font_px, max_inner_w, true, cx))
             .fold(44.0f32, f32::max);
         let tv_id = ElementId::Name(SharedString::from(format!("mtn-tv-{msg_idx}-{seed:x}")));
         return div()

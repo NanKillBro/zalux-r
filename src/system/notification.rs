@@ -544,8 +544,122 @@ fn show(req: &NotificationRequest) {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+const NOTIFICATION_ID_PREFIX: &str = "zalux:";
+#[cfg(any(target_os = "macos", test))]
+const NOTIFICATION_ID_SEPARATOR: char = ':';
+
+#[cfg(any(target_os = "macos", test))]
+fn notification_identifier(thread_id: &str, dbus_id: u32) -> String {
+    format!("{NOTIFICATION_ID_PREFIX}{thread_id}{NOTIFICATION_ID_SEPARATOR}{dbus_id}")
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn thread_id_from_identifier(identifier: &str) -> Option<&str> {
+    let rest = identifier.strip_prefix(NOTIFICATION_ID_PREFIX)?;
+    let (thread_id, _) = rest.rsplit_once(NOTIFICATION_ID_SEPARATOR)?;
+    // Identifier cuộc gọi đến (`zalux:call:{call_id}`) không chứa thread_id:
+    // bấm vào banner cuộc gọi không mở hội thoại nào.
+    if thread_id.is_empty() || thread_id == "call" {
+        return None;
+    }
+    Some(thread_id)
+}
+
+#[cfg(target_os = "macos")]
+mod macos_delegate {
+    use block2::DynBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
+    use objc2::{define_class, msg_send, AnyThread};
+    use objc2_foundation::NSBundle;
+    use objc2_user_notifications::{
+        UNNotification, UNNotificationPresentationOptions, UNNotificationResponse,
+        UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    };
+    use std::sync::Once;
+
+    use super::thread_id_from_identifier;
+
+    const PRESENTATION_OPTIONS: UNNotificationPresentationOptions =
+        UNNotificationPresentationOptions::Banner
+            .union(UNNotificationPresentationOptions::List)
+            .union(UNNotificationPresentationOptions::Sound);
+
+    define_class!(
+        #[unsafe(super = NSObject)]
+        struct NotificationDelegate;
+
+        unsafe impl NSObjectProtocol for NotificationDelegate {}
+
+        unsafe impl UNUserNotificationCenterDelegate for NotificationDelegate {
+            #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+            fn will_present(
+                &self,
+                _center: &UNUserNotificationCenter,
+                _notification: &UNNotification,
+                completion_handler: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
+            ) {
+                completion_handler.call((PRESENTATION_OPTIONS,));
+            }
+
+            #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
+            fn did_receive(
+                &self,
+                _center: &UNUserNotificationCenter,
+                response: &UNNotificationResponse,
+                completion_handler: &DynBlock<dyn Fn()>,
+            ) {
+                let identifier = response.notification().request().identifier().to_string();
+                if let Some(thread_id) = thread_id_from_identifier(&identifier) {
+                    super::super::tray::request_open_thread(thread_id.to_string());
+                }
+                completion_handler.call(());
+            }
+        }
+    );
+
+    impl NotificationDelegate {
+        fn new() -> Retained<Self> {
+            unsafe { msg_send![Self::alloc(), init] }
+        }
+    }
+
+    pub fn is_bundled() -> bool {
+        NSBundle::mainBundle().bundleIdentifier().is_some()
+    }
+
+    pub fn install() {
+        static INSTALL: Once = Once::new();
+        if !is_bundled() {
+            return;
+        }
+        INSTALL.call_once(|| {
+            let delegate = NotificationDelegate::new();
+            UNUserNotificationCenter::currentNotificationCenter()
+                .setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+            // Delegate được center giữ dạng weak reference nên phải cố ý giữ sống
+            // vĩnh viễn (leak một đối tượng nhỏ) để callback còn hoạt động.
+            std::mem::forget(delegate);
+        });
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn install_delegate() {
+    macos_delegate::install();
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn install_delegate() {}
+
 #[cfg(target_os = "macos")]
 fn show_macos_un(title: &str, body: &str, identifier: &str, with_sound: bool, immediate: bool) {
+    if !macos_delegate::is_bundled() {
+        show_legacy(title, body);
+        return;
+    }
+    macos_delegate::install();
     use objc2::runtime::Bool;
     use objc2_foundation::{NSError, NSString};
     use objc2_user_notifications::{
@@ -605,7 +719,7 @@ fn show(req: &NotificationRequest) {
     show_macos_un(
         &req.title,
         &req.body,
-        &format!("zalux:{}:{}", req.thread_id, req.dbus_id),
+        &notification_identifier(&req.thread_id, req.dbus_id),
         true,
         false,
     );
@@ -616,10 +730,15 @@ static LAST_INCOMING_CALL_NOTIF_ID: Mutex<Option<String>> = Mutex::new(None);
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 fn show(req: &NotificationRequest) {
+    show_legacy(&req.title, &req.body);
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn show_legacy(title: &str, body: &str) {
     let _ = notify_rust::Notification::new()
         .appname("Zalux")
-        .summary(&req.title)
-        .body(&req.body)
+        .summary(title)
+        .body(body)
         .show();
 }
 
@@ -1151,5 +1270,31 @@ mod tests {
         // Bật notify_when_focused -> kêu cả trong hội thoại đang mở.
         c.notify_when_focused = true;
         assert!(should_play_incoming_sound(&c, &active_msg, 32_000));
+    }
+}
+
+#[cfg(test)]
+mod notification_identifier_tests {
+    use super::{notification_identifier, thread_id_from_identifier};
+
+    #[test]
+    fn identifier_round_trips_the_thread_id() {
+        let identifier = notification_identifier("g123", 42);
+        assert_eq!(thread_id_from_identifier(&identifier), Some("g123"));
+    }
+
+    #[test]
+    fn thread_id_may_contain_the_separator() {
+        let identifier = notification_identifier("group:77", 9);
+        assert_eq!(thread_id_from_identifier(&identifier), Some("group:77"));
+    }
+
+    #[test]
+    fn foreign_or_malformed_identifiers_are_ignored() {
+        assert_eq!(thread_id_from_identifier("other:123:4"), None);
+        assert_eq!(thread_id_from_identifier("zalux:"), None);
+        assert_eq!(thread_id_from_identifier("zalux::5"), None);
+        // Identifier cuộc gọi đến không được hiểu thành thread_id "call".
+        assert_eq!(thread_id_from_identifier("zalux:call:123"), None);
     }
 }

@@ -1122,7 +1122,9 @@ impl AppCore {
                     mtype,
                     &content,
                 );
-                if inserted {
+                let retimed = !matches!(mtype, "chat.delete" | "chat.undo" | "recall")
+                    && core_bg.db.adopt_server_ts(&tid_bg, mid_opt, ts);
+                if inserted || retimed {
                     touched = true;
                 }
                 if mtype != "chat.delete" && newest.as_ref().map(|n| ts > n.0).unwrap_or(true) {
@@ -5882,7 +5884,7 @@ impl AppCore {
         body.extend_from_slice(&jpeg);
         body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
 
-        let client = reqwest::Client::builder()
+        let client = zalo_core::proxy::client_builder()
             .user_agent(zalo_core::context::PC_USER_AGENT)
             .build()
             .map_err(|e| e.to_string())?;
@@ -5980,12 +5982,9 @@ impl AppCore {
         body.extend_from_slice(&jpeg_bytes);
         body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
 
-        let mut builder = reqwest::Client::builder()
+        let builder = zalo_core::proxy::client_builder()
             .timeout(std::time::Duration::from_secs(30))
             .user_agent(zalo_core::context::PC_USER_AGENT);
-        if let Some(px) = zalo_core::qr::lab_proxy() {
-            builder = builder.proxy(reqwest::Proxy::all(px).map_err(|e| e.to_string())?);
-        }
         let client = builder.build().map_err(|e| e.to_string())?;
         let resp = client
             .post(&url)
@@ -9499,6 +9498,8 @@ fn ingest_preload_messages_blocking(
                 &msg_type,
                 &content,
             );
+            let _retimed = !matches!(msg_type.as_str(), "chat.delete" | "chat.undo" | "recall")
+                && core.db.adopt_server_ts(&thread, mid_opt, ts);
             let already_recalled =
                 !inserted && is_message_recalled_in_db(&core.db, &thread, mid_opt, cid_opt);
             if already_recalled {

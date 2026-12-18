@@ -31,8 +31,18 @@ use gpui::{
 };
 use gpui_component::Root;
 
-#[cfg(target_os = "macos")]
-gpui::actions!(zalux, [AppQuit, OpenSettings, CloseActiveWindow]);
+gpui::actions!(
+    zalux,
+    [
+        AppQuit,
+        QuitNow,
+        OpenSettings,
+        CloseActiveWindow,
+        MinimizeActiveWindow,
+        ZoomActiveWindow,
+        ToggleActiveWindowFullScreen
+    ]
+);
 
 fn detect_display_hz(cx: &App) -> u32 {
     cx.primary_display()
@@ -181,15 +191,18 @@ fn sync_lightbox_window(
         (s.handle.is_some(), s.opening)
     };
     if open {
+        if has || opening {
+            return;
+        }
+        // Đánh dấu đang mở trước khi chạm vào store: notify bên dưới có thể gọi lại
+        // đồng bộ hàm này, khi đó cổng `opening` ở trên đã chặn mở trùng.
+        slot.borrow_mut().opening = true;
         // Cửa sổ chính không được vẽ overlay lightbox dù chỉ 1 khung: bật cờ ngay lập tức.
         if !store.read(cx).lightbox_in_window {
             store.update(cx, |s, cx| {
                 s.lightbox_in_window = true;
                 cx.notify();
             });
-        }
-        if has || opening {
-            return;
         }
         let saved = api::lightbox_window_bounds()
             .filter(|&(_, _, w, h, _)| w >= 960.0 && h >= 640.0);
@@ -246,7 +259,6 @@ fn sync_lightbox_window(
             window_min_size: Some(ui::zoom::unscaled_window_size(960.0, 640.0)),
             ..Default::default()
         };
-        slot.borrow_mut().opening = true;
         let store_entity = store.clone();
         let slot_open = slot.clone();
         let open_task = cx.open_window(opts, move |window, cx| {
@@ -636,6 +648,7 @@ fn main() {
     // Tránh thư viện notification hỏi macOS tìm ứng dụng không tồn tại "use_default".
     #[cfg(target_os = "macos")]
     let _ = notify_rust::set_application("io.zalux.ZaluxR");
+    system::notification::install_delegate();
     system::SystemManager::install(api::events_tx());
 
     let boot_win = system::startup_window_plan();
@@ -646,10 +659,21 @@ fn main() {
 
     // `QuitMode::Explicit`: bắt buộc trên Linux để GPUI KHÔNG tự gọi `cx.quit()` khi bấm X đóng
     // cửa sổ cuối cùng — Zalux mặc định thu gọn xuống khay hệ thống và chỉ thoát hẳn từ menu tray.
-    gpui_platform::application()
+    #[cfg(target_os = "macos")]
+    let reopen_store: Rc<RefCell<Option<Entity<app::AppStore>>>> = Rc::new(RefCell::new(None));
+    let application = gpui_platform::application()
         .with_quit_mode(QuitMode::Explicit)
-        .with_assets(ui::icons::ZaluxAssets)
-        .run(move |cx: &mut App| {
+        .with_assets(ui::icons::ZaluxAssets);
+    #[cfg(target_os = "macos")]
+    {
+        let reopen_store = reopen_store.clone();
+        application.on_reopen(move |cx| {
+            if let Some(store) = reopen_store.borrow().clone() {
+                store.update(cx, |_, cx| cx.emit(app::AppEvent::FocusMainWindow));
+            }
+        });
+    }
+    application.run(move |cx: &mut App| {
         gpui_component::init(cx);
 
         // Nạp sẵn bộ font OFL (Inter + Be Vietnam Pro) cho tuỳ chọn đổi font tức thì trong Cài đặt.
@@ -685,6 +709,10 @@ fn main() {
         });
 
         let store = cx.new(|_| app::AppStore::new());
+        #[cfg(target_os = "macos")]
+        {
+            *reopen_store.borrow_mut() = Some(store.clone());
+        }
         ui::zoom::init(store.clone(), cx);
         let (initial_theme, initial_font, initial_primary) = {
             let s = store.read(cx);
@@ -715,12 +743,14 @@ fn main() {
                 KeyBinding::new("cmd-q", AppQuit, None),
                 KeyBinding::new("cmd-,", OpenSettings, None),
                 KeyBinding::new("cmd-w", CloseActiveWindow, None),
+                KeyBinding::new("cmd-m", MinimizeActiveWindow, None),
+                KeyBinding::new("ctrl-cmd-f", ToggleActiveWindowFullScreen, None),
             ]);
             cx.set_menus(vec![
                 Menu::new("Zalux").items([
                     MenuItem::action("Settings…", OpenSettings),
                     MenuItem::separator(),
-                    MenuItem::action("Quit Zalux", AppQuit),
+                    MenuItem::action("Quit Zalux", QuitNow),
                 ]),
                 Menu::new("Edit").items([
                     MenuItem::os_action("Undo", gpui_component::input::Undo, OsAction::Undo),
@@ -735,11 +765,33 @@ fn main() {
                         OsAction::SelectAll,
                     ),
                 ]),
-                Menu::new("Window").items([MenuItem::action("Close Window", CloseActiveWindow)]),
+                Menu::new("Window").items([
+                    MenuItem::action("Minimize", MinimizeActiveWindow),
+                    MenuItem::action("Zoom", ZoomActiveWindow),
+                    MenuItem::action("Enter Full Screen", ToggleActiveWindowFullScreen),
+                    MenuItem::separator(),
+                    MenuItem::action("Close Window", CloseActiveWindow),
+                ]),
             ]);
             let store_quit = store.clone();
             cx.on_action(move |_: &AppQuit, cx| {
-                store_quit.update(cx, |_, cx| {
+                let no_visible_window = cx.windows().is_empty();
+                store_quit.update(cx, |s, cx| {
+                    if no_visible_window || system::register_quit_press() {
+                        cx.emit(app::AppEvent::QuitApp);
+                    } else {
+                        let lang = s.lang();
+                        s.show_toast(
+                            i18n::t(lang, "Nhấn Cmd+Q lần nữa để thoát", "Press Cmd+Q again to quit"),
+                            false,
+                            cx,
+                        );
+                    }
+                });
+            });
+            let store_quit_now = store.clone();
+            cx.on_action(move |_: &QuitNow, cx| {
+                store_quit_now.update(cx, |_, cx| {
                     cx.emit(app::AppEvent::QuitApp);
                 });
             });
@@ -753,9 +805,67 @@ fn main() {
                     }
                 });
             });
+            cx.on_action(move |_: &MinimizeActiveWindow, cx| {
+                if let Some(win) = cx.active_window() {
+                    let _ = win.update(cx, |_, window, _| window.minimize_window());
+                }
+            });
+            cx.on_action(move |_: &ZoomActiveWindow, cx| {
+                if let Some(win) = cx.active_window() {
+                    let _ = win.update(cx, |_, window, _| window.zoom_window());
+                }
+            });
+            cx.on_action(move |_: &ToggleActiveWindowFullScreen, cx| {
+                if let Some(win) = cx.active_window() {
+                    let _ = win.update(cx, |_, window, _| window.toggle_fullscreen());
+                }
+            });
             cx.on_action(move |_: &CloseActiveWindow, cx| {
                 if let Some(win) = cx.active_window() {
                     let _ = win.update(cx, |_, window, _| window.remove_window());
+                }
+            });
+        }
+
+        // Windows/Linux: tương đương phím tắt cửa sổ của macOS. Thu nhỏ/Phóng to/Đóng
+        // vẫn qua các nút trên titlebar tự vẽ (CSD); chỉ bổ sung phím không có sẵn trên OS.
+        #[cfg(not(target_os = "macos"))]
+        {
+            use gpui::KeyBinding;
+            cx.bind_keys([
+                KeyBinding::new("ctrl-q", AppQuit, None),
+                KeyBinding::new("ctrl-,", OpenSettings, None),
+                KeyBinding::new("f11", ToggleActiveWindowFullScreen, None),
+            ]);
+            let store_quit = store.clone();
+            cx.on_action(move |_: &AppQuit, cx| {
+                let no_visible_window = cx.windows().is_empty();
+                store_quit.update(cx, |s, cx| {
+                    if no_visible_window || system::register_quit_press() {
+                        cx.emit(app::AppEvent::QuitApp);
+                    } else {
+                        let lang = s.lang();
+                        s.show_toast(
+                            i18n::t(lang, "Nhấn Ctrl+Q lần nữa để thoát", "Press Ctrl+Q again to quit"),
+                            false,
+                            cx,
+                        );
+                    }
+                });
+            });
+            let store_settings = store.clone();
+            cx.on_action(move |_: &OpenSettings, cx| {
+                store_settings.update(cx, |s, cx| {
+                    if s.logged_in {
+                        s.settings_open = true;
+                        s.sticker_open = false;
+                        cx.notify();
+                    }
+                });
+            });
+            cx.on_action(move |_: &ToggleActiveWindowFullScreen, cx| {
+                if let Some(win) = cx.active_window() {
+                    let _ = win.update(cx, |_, window, _| window.toggle_fullscreen());
                 }
             });
         }
@@ -937,9 +1047,10 @@ fn main() {
                     return;
                 }
 
-                let keep_in_tray = (hidden_closed.get()
-                    || store_closed.read(cx).shell_settings.minimize_to_tray)
-                    && system::SystemManager::tray_available();
+                let keep_in_tray = cfg!(target_os = "macos")
+                    || ((hidden_closed.get()
+                        || store_closed.read(cx).shell_settings.minimize_to_tray)
+                        && system::SystemManager::tray_available());
                 if cx.windows().is_empty() && (system::is_quitting() || !keep_in_tray) {
                     let had_sync = api::force_stop_sync_now();
                     system::mark_quitting();
